@@ -39,10 +39,14 @@ def copy(img):
     u.CloseClipboard()
 
 def shot(x, y, w, h):
+    from PIL import ImageDraw
     img = ImageGrab.grab((x, y, x + w, y + h), all_screens=True)
     win = tk.Toplevel(root)
     win.title("Screenshot")
     win.attributes("-topmost", True)
+    size = (root.winfo_screenwidth() * 2 // 3, root.winfo_screenheight() * 2 // 3)
+    tool = tk.StringVar(win, "Pen")
+    hist, pts = [], []
 
     def save():
         f = filedialog.asksaveasfilename(
@@ -52,19 +56,65 @@ def shot(x, y, w, h):
         if f:
             img.save(f)
 
+    def show():
+        v = img.copy()
+        v.thumbnail(size)
+        c.pic = ImageTk.PhotoImage(v)
+        c.config(width=v.width, height=v.height)
+        c.delete("all")
+        c.create_image(0, 0, anchor="nw", image=c.pic)
+        cp.config(text="Copy")
+
+    def undo(e=None):
+        if hist:
+            img.paste(hist.pop())
+            show()
+
+    def press(e):
+        pts[:] = [(e.x, e.y)]
+
+    def drag(e):
+        if tool.get() != "Pen":
+            del pts[1:]
+        pts.append((e.x, e.y))
+        c.delete("tmp")
+        if tool.get() == "Box":
+            c.create_rectangle(*pts[0], *pts[-1], outline="red", width=3, tags="tmp")
+        else:
+            c.create_line(pts, fill="red", width=3, tags="tmp")
+
+    def release(e):
+        if len(pts) < 2:
+            return
+        hist.append(img.copy())
+        k = img.width / c.pic.width()
+        big = [(px * k, py * k) for px, py in pts]
+        d, lw = ImageDraw.Draw(img), max(3, round(3 * k))
+        if tool.get() == "Box":
+            xs, ys = zip(big[0], big[-1])
+            d.rectangle((min(xs), min(ys), max(xs), max(ys)), outline="red", width=lw)
+        else:
+            d.line(big, fill="red", width=lw, joint="curve")
+        show()
+
     bar = tk.Frame(win)
     bar.pack(pady=5)
-    tk.Button(bar, text="Save As", command=save).pack(side="left", padx=5)
+    for t in ("Pen", "Line", "Box"):
+        tk.Radiobutton(bar, text=t, value=t, variable=tool,
+                       indicatoron=False, width=6).pack(side="left")
+    tk.Button(bar, text="Undo", command=undo).pack(side="left", padx=5)
+    tk.Button(bar, text="Save As", command=save).pack(side="left")
     cp = tk.Button(bar, text="Copy")
     cp.config(command=lambda: (copy(img), cp.config(text="Copied")))
     cp.pack(side="left", padx=5)
 
-    view = img.copy()
-    view.thumbnail((root.winfo_screenwidth() * 2 // 3, root.winfo_screenheight() * 2 // 3))
-    pic = ImageTk.PhotoImage(view)
-    lbl = tk.Label(win, image=pic)
-    lbl.image = pic
-    lbl.pack()
+    c = tk.Canvas(win, highlightthickness=0, cursor="pencil")
+    c.pack()
+    c.bind("<ButtonPress-1>", press)
+    c.bind("<B1-Motion>", drag)
+    c.bind("<ButtonRelease-1>", release)
+    win.bind("<Control-z>", undo)
+    show()
     win.focus_force()
 
 def select():
