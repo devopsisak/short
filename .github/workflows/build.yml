@@ -1,0 +1,16 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller pillow
+      - run: pyinstaller --onefile --noconsole --name ScreenShot shot.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ScreenShot
+          path: dist/ScreenShot.exe
